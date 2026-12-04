@@ -108,11 +108,33 @@ jobs:
           # Archipelago generates 'Commander Keen.yaml' by default; rename for parity.
           cp "Players/Templates/Commander Keen.yaml" Commander.Keen.yaml
 
+      - name: Stamp world_version into the manifest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # world_version must be exactly major.minor.build, so a prerelease
+          # like 0.0.6-rc.1 is stamped as 0.0.6. Only the CI checkout is
+          # modified; nothing is committed back.
+          python - <<'EOF'
+          import json, os
+          path = "worlds/keen/archipelago.json"
+          with open(path, encoding="utf-8") as f:
+              manifest = json.load(f)
+          manifest["world_version"] = os.environ["VERSION"].split("-", 1)[0]
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=4)
+              f.write("\n")
+          print(manifest)
+          EOF
+
       - name: Build keen.apworld
         run: |
-          (cd worlds && \
-            zip -r ../keen.apworld keen \
-              -x 'keen/__pycache__/*' 'keen/**/__pycache__/*' 'keen/*.pyc' 'keen/**/*.pyc')
+          # Archipelago's own packager: honours worlds/keen/archipelago.json and
+          # adds the container `version` / `compatible_version` fields that
+          # Archipelago 0.7+ requires in an .apworld's manifest.
+          python Launcher.py "Build APWorlds" -- "Commander Keen"
+          cp build/apworlds/keen.apworld keen.apworld
+          unzip -p keen.apworld keen/archipelago.json
 
       - name: Tag and push
         run: |
